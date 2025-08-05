@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PrAI - Luyện Phát Âm với AI</title>
+    <!-- Favicon mới được thêm vào -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%2314b8a6'></rect><text x='50' y='60' font-size='40' font-weight='bold' fill='white' text-anchor='middle' font-family='sans-serif'>PrAI</text></svg>">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -263,10 +265,14 @@
                      </div>
                  </div>
 
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-3 gap-3">
                     <button id="record-btn" class="btn btn-danger font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2">
                         <svg class="icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="22"></line></svg>
                         <span class="text">Ghi âm</span>
+                    </button>
+                    <button id="upload-btn" class="btn btn-secondary font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2">
+                        <svg class="icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                        <span class="text">Tải lên</span>
                     </button>
                     <button id="listen-again-btn" disabled class="btn bg-gray-300 text-gray-500 dark:bg-gray-600 dark:text-gray-400 font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2">
                         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
@@ -334,6 +340,8 @@
         <!-- Message Box -->
         <div id="message-box" class="fixed bottom-5 right-5 hidden p-4 rounded-xl text-sm z-50 shadow-lg"></div>
         <audio id="replay-audio" class="hidden"></audio>
+        <input type="file" id="audio-upload-input" class="hidden" accept="audio/*">
+
 
         <!-- Footer -->
         <footer class="text-center mt-8 text-secondary text-sm">
@@ -349,6 +357,8 @@
         const listenNaturalBtn = document.getElementById('listen-natural-btn');
         const listenClearBtn = document.getElementById('listen-clear-btn');
         const recordBtn = document.getElementById('record-btn');
+        const uploadBtn = document.getElementById('upload-btn');
+        const audioUploadInput = document.getElementById('audio-upload-input');
         const listenAgainBtn = document.getElementById('listen-again-btn');
         const randomPracticeBtn = document.getElementById('random-practice-btn');
         const controlsSection = document.getElementById('controls-section');
@@ -431,7 +441,7 @@
             "What are you doing?", "It's a piece of cake.", "I'll call you back later.",
             "How's it going?", "Can I have a bottle of water, please?", "It's a beautiful day, isn't it?",
             "I'm looking forward to it.", "Could you please repeat that?", "Where is the nearest station?",
-            "Can you help me, please?", "I don't understand.", "Could you repeat that, please?",
+            "Can you help me, please?", "I'm not understand.", "Could you repeat that, please?",
             "Could you please talk slower?", "What does this mean?", "How do you spell that?",
             "What do you think?", "That sounds great.", "That's a good idea.", "I have no idea.",
             "I'm not sure.", "Could you give me a hand with this?", "Piece of cake", "Break a leg",
@@ -442,7 +452,7 @@
             "Keep the change.", "Could I have the bill, please?", "It's on me.", "Let's split the bill."
         ];
 
-        // API Configuration - Replace with your own API key if running outside the original environment.
+        // API Configuration - Leave empty to use the environment's key
         const apiKey = "AIzaSyBa0ieUPwXxb-W_fFHbB-ldEJG8-sAFxN0"; 
         const TEXT_MODEL = "gemini-2.5-flash-preview-05-20";
         const TTS_MODEL = "gemini-2.5-flash-preview-tts";
@@ -543,6 +553,7 @@
                              const errorBody = await response.json().catch(() => ({}));
                              throw new Error(`API Error: ${response.status}. ${errorBody.error?.message || 'Server error after multiple retries.'}`);
                          }
+                         // Don't log retries to the console
                          await new Promise(resolve => setTimeout(resolve, delay));
                          delay *= 2; 
                          continue; 
@@ -617,7 +628,9 @@
 
                 if (currentRequestID !== fetchIpaRequestID) return false;
 
-                const resultText = response.candidates[0].content.parts[0].text;
+                const resultText = response?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!resultText) throw new Error("Invalid API response structure for IPA.");
+
                 const resultJson = JSON.parse(resultText);
 
                 standardIPA = resultJson.detailed;
@@ -671,7 +684,14 @@
 
                 const payload = {
                     contents: [{ parts: [{ text: prompt }] }],
-                    generationConfig: { responseModalities: ["AUDIO"] },
+                    generationConfig: { 
+                        responseModalities: ["AUDIO"],
+                        speechConfig: {
+                            voiceConfig: {
+                                prebuiltVoiceConfig: { voiceName: "Kore" } // Example voice
+                            }
+                        }
+                    },
                     model: TTS_MODEL
                 };
 
@@ -763,13 +783,7 @@
         }
 
 
-        async function analyzeAudio() {
-            if (audioChunks.length === 0) return;
-            lastRecordingBlob = new Blob(audioChunks, { type: 'audio/webm' });
-            listenAgainBtn.disabled = false;
-            listenAgainBtn.classList.remove('bg-gray-300', 'text-gray-500', 'dark:bg-gray-600', 'dark:text-gray-400');
-            listenAgainBtn.classList.add('btn-replay');
-
+        async function processAndAnalyzeBlob(audioBlob) {
             let ipaReady = (ipaForText === textInput.value.trim() && accentSelect.value === document.body.dataset.accent);
             if (!ipaReady) {
                 ipaReady = await fetchAndDisplayIPA();
@@ -786,7 +800,7 @@
             funFactEl.classList.remove('hidden');
             
             const reader = new FileReader();
-            reader.readAsDataURL(lastRecordingBlob);
+            reader.readAsDataURL(audioBlob);
             reader.onloadend = async () => {
                 const base64Audio = reader.result.split(',')[1];
                 const isSentence = textInput.value.trim().includes(' ');
@@ -827,13 +841,15 @@
                 };
 
                 const payload = {
-                    contents: [ { role: "user", parts: [ { text: JSON.stringify(prompt) }, { inlineData: { mimeType: "audio/webm", data: base64Audio } } ] } ],
+                    contents: [ { role: "user", parts: [ { text: JSON.stringify(prompt) }, { inlineData: { mimeType: audioBlob.type, data: base64Audio } } ] } ],
                     generationConfig: { responseMimeType: "application/json" }
                 };
 
                 try {
                     const data = await fetchWithBackoff(TEXT_API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-                    const resultText = data.candidates[0].content.parts[0].text;
+                    const resultText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (!resultText) throw new Error("Invalid API response structure for analysis.");
+
                     const resultJson = JSON.parse(resultText);
                     displayResults(resultJson);
                 } catch (error) {
@@ -983,7 +999,7 @@
                 isRecording = true;
                 soundDetected = false;
                 audioChunks = [];
-                mediaRecorder = new MediaRecorder(stream);
+                mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
                 mediaRecorder.ondataavailable = event => audioChunks.push(event.data);
                 mediaRecorder.onstop = () => {
                     isRecording = false;
@@ -993,7 +1009,8 @@
                     recordBtn.classList.remove('btn-warning');
                     recordBtn.classList.add('btn-danger');
                     if (soundDetected) {
-                        analyzeAudio();
+                        const recordedBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                        prepareForAnalysis(recordedBlob);
                     } else {
                         showMessage("PrAI không phát hiện thấy âm thanh. Vui lòng thử ghi âm lại nhé.", "error");
                     }
@@ -1007,6 +1024,53 @@
                 console.error("Error accessing microphone:", error);
                 showMessage('Không thể truy cập micro. Vui lòng cấp quyền và thử lại.', 'error');
             }
+        }
+
+        async function handleFileUpload(event) {
+            const file = event.target.files[0];
+            event.target.value = ''; // Reset input to allow re-uploading the same file
+
+            if (!file) return;
+
+            if (!textInput.value.trim()) {
+                showMessage('Vui lòng nhập từ hoặc câu tương ứng với file âm thanh.', 'warning');
+                return;
+            }
+
+            if (!file.type.startsWith('audio/')) {
+                showMessage('Tệp không hợp lệ. Vui lòng chọn một tệp âm thanh.', 'error');
+                return;
+            }
+
+            // Check audio duration
+            const audio = document.createElement('audio');
+            const audioUrl = URL.createObjectURL(file);
+            audio.src = audioUrl;
+            audio.onloadedmetadata = () => {
+                URL.revokeObjectURL(audioUrl);
+                const duration = audio.duration;
+                const DURATION_LIMIT = 30; // 30 seconds limit
+
+                if (duration > DURATION_LIMIT) {
+                    showMessage(`Âm thanh quá dài (${Math.round(duration)}s). Vui lòng tải lên âm thanh dưới ${DURATION_LIMIT} giây.`, 'error');
+                    return;
+                }
+                
+                prepareForAnalysis(file);
+            };
+            audio.onerror = () => {
+                URL.revokeObjectURL(audioUrl);
+                showMessage('Không thể đọc tệp âm thanh. Vui lòng thử một tệp khác.', 'error');
+            };
+        }
+
+        function prepareForAnalysis(blob) {
+            resetAnalysisOnly();
+            lastRecordingBlob = blob;
+            listenAgainBtn.disabled = false;
+            listenAgainBtn.classList.remove('bg-gray-300', 'text-gray-500', 'dark:bg-gray-600', 'dark:text-gray-400');
+            listenAgainBtn.classList.add('btn-replay');
+            processAndAnalyzeBlob(blob);
         }
 
         function handleListenAgain() {
@@ -1132,6 +1196,8 @@
             listenNaturalBtn.addEventListener('click', (e) => handleListen('natural', e.currentTarget));
             listenClearBtn.addEventListener('click', (e) => handleListen('clear', e.currentTarget));
             recordBtn.addEventListener('click', handleRecord);
+            uploadBtn.addEventListener('click', () => audioUploadInput.click());
+            audioUploadInput.addEventListener('change', handleFileUpload);
             listenAgainBtn.addEventListener('click', handleListenAgain);
             showMoreBtn.addEventListener('click', toggleAdvancedAnalysis);
             randomPracticeBtn.addEventListener('click', handleRandomPractice);
